@@ -1,8 +1,17 @@
-# FTSE 100 Data Pipeline
+# MCP Experiments
+
+A demo repository showcasing integration between Snowflake and GitHub using Model Context Protocol (MCP).
+
+## Projects
+
+### FTSE 100 Data Pipeline
 
 A data engineering pipeline for ingesting and managing FTSE 100 stock market data in Snowflake.
 
-## Overview
+**Quick Links:**
+- [Pipeline Documentation](pipelines/README.md) - Detailed setup and usage guide
+- [Pipeline Script](pipelines/ftse100_ingest.py) - Python ingestion script
+- [Ticker Configuration](config/ftse100_tickers.json) - FTSE 100 company tickers
 
 This project provides automated data pipelines for collecting, processing, and storing FTSE 100 stock market data. The pipeline uses Yahoo Finance as the data source and stores the data in Snowflake for analysis.
 
@@ -30,22 +39,9 @@ This project provides automated data pipelines for collecting, processing, and s
    - Pipeline execution logs
    - Columns: log_id, pipeline_name, run_timestamp, status, records_processed, error_message, execution_time_seconds
 
-## Pipeline Components
+## Pipeline Overview
 
-### FTSE 100 Ingestion Pipeline (`pipelines/ftse100_ingest.py`)
-
-The main ingestion pipeline that:
-- Fetches company information for all 100 FTSE 100 companies
-- Downloads historical daily price data (OHLC + Volume)
-- Loads data into Snowflake tables
-- Logs execution metrics
-
-**Features:**
-- Rate limiting to respect API limits
-- Batch processing for efficient data loading
-- Comprehensive error handling and logging
-- Idempotent company data updates (MERGE)
-- Configurable date ranges
+The FTSE 100 ingestion pipeline fetches stock market data from Yahoo Finance and loads it into Snowflake. See the [pipeline documentation](pipelines/README.md) for complete details on features, configuration, and usage.
 
 ## Setup
 

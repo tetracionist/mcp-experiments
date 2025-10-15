@@ -9,6 +9,8 @@ import logging
 import time
 from datetime import datetime, timedelta
 from typing import List, Dict, Tuple
+from pathlib import Path
+import json
 import yfinance as yf
 import pandas as pd
 import snowflake.connector
@@ -23,59 +25,51 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-# FTSE 100 companies with their Yahoo Finance tickers
-FTSE100_TICKERS = [
-    # Financials
-    "LLOY.L", "BARC.L", "NWG.L", "HSBA.L", "STAN.L", "PRU.L", "LSEG.L",
-    "III.L", "LGEN.L", "AVGO.L", "DGE.L",
-    # Energy
-    "BP.L", "SHEL.L", "NG.L",
-    # Consumer Goods
-    "ULVR.L", "DGE.L", "RKT.L", "BATS.L", "IMB.L", "REL.L", "CCH.L",
-    # Healthcare
-    "AZN.L", "GSK.L", "HSMP.L",
-    # Basic Materials
-    "RIO.L", "AAL.L", "GLEN.L", "ANTO.L", "CRH.L",
-    # Industrials
-    "BA.L", "RR.L", "SMDS.L", "EXPN.L", "RTO.L", "IMB.L", "SGRO.L",
-    "LAND.L", "WTB.L", "AHT.L", "BNZL.L", "CRDA.L", "AUTO.L", "FERG.L",
-    # Consumer Services
-    "BDEV.L", "SBRY.L", "AV.L", "TSCO.L", "CTEC.L", "WPP.L", "IHG.L",
-    "NXT.L", "JD.L", "OCDO.L", "BMEB.L", "CCL.L", "AAF.L",
-    # Technology
-    "VOD.L", "BT-A.L", "SMIN.L", "EDV.L", "AUTO.L",
-    # Utilities
-    "NG.L", "SSE.L", "CPG.L", "UU.L", "SVT.L",
-    # Telecommunications
-    "VOD.L", "BT-A.L",
-    # Real Estate
-    "LAND.L", "SGRO.L",
-    # Additional major FTSE 100 companies
-    "AAL.L", "ABF.L", "ADM.L", "AHT.L", "ANTO.L", "AUTO.L", "AV.L",
-    "AVV.L", "AZN.L", "BA.L", "BARC.L", "BATS.L", "BDEV.L", "BNZL.L",
-    "BP.L", "BRBY.L", "BT-A.L", "CCH.L", "CCL.L", "CNA.L", "CPG.L",
-    "CRDA.L", "CRH.L", "DCC.L", "DGE.L", "DPLM.L", "EDV.L", "ENT.L",
-    "EXPN.L", "FCIT.L", "FERG.L", "FLTR.L", "FRAS.L", "GLEN.L", "GSK.L",
-    "HLMA.L", "HLN.L", "HSBA.L", "HSMP.L", "IHG.L", "III.L", "IMI.L",
-    "INF.L", "ITRK.L", "JD.L", "KGF.L", "LAND.L", "LGEN.L", "LLOY.L",
-    "LSEG.L", "MNG.L", "MNDI.L", "MRO.L", "NG.L", "NWG.L", "NXT.L",
-    "OCDO.L", "PHNX.L", "PRU.L", "PSH.L", "PSN.L", "PSON.L", "REL.L",
-    "RIO.L", "RKT.L", "RMV.L", "RR.L", "RTO.L", "SBRY.L", "SDR.L",
-    "SGE.L", "SGRO.L", "SHEL.L", "SKG.L", "SMIN.L", "SMDS.L", "SMT.L",
-    "SN.L", "SPX.L", "SSE.L", "STAN.L", "SVT.L", "TSCO.L", "TW.L",
-    "ULVR.L", "UU.L", "VOD.L", "WEIR.L", "WPP.L", "WTB.L"
-]
+def load_tickers_from_config(config_path: str = None) -> List[str]:
+    """
+    Load FTSE 100 tickers from JSON configuration file.
+
+    Args:
+        config_path: Path to the ticker configuration file.
+                    If None, uses default path relative to this script.
+
+    Returns:
+        List of ticker symbols
+    """
+    if config_path is None:
+        # Default path relative to this script's location
+        script_dir = Path(__file__).parent
+        config_path = script_dir.parent / 'config' / 'ftse100_tickers.json'
+
+    try:
+        with open(config_path, 'r') as f:
+            config = json.load(f)
+            tickers = [company['ticker'] for company in config['companies']]
+            logger.info(f"Loaded {len(tickers)} tickers from {config_path}")
+            return tickers
+    except FileNotFoundError:
+        logger.error(f"Config file not found: {config_path}")
+        raise
+    except (json.JSONDecodeError, KeyError) as e:
+        logger.error(f"Error parsing config file: {e}")
+        raise
 
 
 class FTSE100Ingestion:
     """FTSE 100 data ingestion pipeline."""
 
-    def __init__(self):
-        """Initialize the pipeline with Snowflake connection."""
+    def __init__(self, config_path: str = None):
+        """
+        Initialize the pipeline with Snowflake connection.
+
+        Args:
+            config_path: Path to ticker configuration file. If None, uses default.
+        """
         self.pipeline_name = "ftse100_yahoo_finance"
         self.conn = None
         self.start_time = time.time()
         self.records_processed = 0
+        self.tickers = load_tickers_from_config(config_path)
 
     def connect_to_snowflake(self) -> snowflake.connector.SnowflakeConnection:
         """Establish connection to Snowflake."""
@@ -288,7 +282,7 @@ class FTSE100Ingestion:
             logger.info("=" * 60)
 
             companies = []
-            for ticker in FTSE100_TICKERS:
+            for ticker in self.tickers:
                 company_info = self.fetch_company_info(ticker)
                 companies.append(company_info)
                 time.sleep(0.1)  # Rate limiting
@@ -303,8 +297,8 @@ class FTSE100Ingestion:
             all_prices = []
             failed_tickers = []
 
-            for i, ticker in enumerate(FTSE100_TICKERS, 1):
-                logger.info(f"Processing {i}/{len(FTSE100_TICKERS)}: {ticker}")
+            for i, ticker in enumerate(self.tickers, 1):
+                logger.info(f"Processing {i}/{len(self.tickers)}: {ticker}")
 
                 df = self.fetch_historical_data(ticker, start_date, end_date)
 
@@ -332,7 +326,7 @@ class FTSE100Ingestion:
             logger.info("\n" + "=" * 60)
             logger.info("Pipeline Execution Summary")
             logger.info("=" * 60)
-            logger.info(f"Companies processed: {len(FTSE100_TICKERS)}")
+            logger.info(f"Companies processed: {len(self.tickers)}")
             logger.info(f"Price records loaded: {self.records_processed}")
             logger.info(f"Execution time: {time.time() - self.start_time:.2f} seconds")
 
